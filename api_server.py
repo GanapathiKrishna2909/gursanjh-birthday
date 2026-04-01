@@ -1,45 +1,39 @@
 #!/usr/bin/env python3
-"""RSVP API server for Gursanjh's 1st Birthday."""
-import sqlite3
+"""RSVP API server for Gursanjh's 1st Birthday.
+Uses JSONBin (free cloud JSON storage) for permanent data persistence.
+"""
+import httpx
+import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Header, Query
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import Optional
 
-DB_PATH = "/home/user/workspace/gursanjh-birthday/rsvp.db"
+# JSONBin configuration — permanent free cloud storage
+JSONBIN_URL = "https://jsonbin-zeta.vercel.app/api/bins/kxDvOOBaFD"
+ADMIN_PASSWORD = "gursanjh2026"
 
-def get_db():
-    db = sqlite3.connect(DB_PATH, check_same_thread=False)
-    db.row_factory = sqlite3.Row
-    return db
+def read_bin():
+    """Read all data from JSONBin."""
+    try:
+        r = httpx.get(JSONBIN_URL, timeout=10)
+        return r.json()
+    except Exception:
+        return {"rsvps": [], "admin_password": ADMIN_PASSWORD}
 
-def init_db():
-    db = get_db()
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS rsvps (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            guest_name TEXT NOT NULL,
-            num_adults INTEGER DEFAULT 1,
-            num_kids INTEGER DEFAULT 0,
-            message TEXT DEFAULT '',
-            attending TEXT DEFAULT 'yes',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    db.commit()
-    db.close()
+def write_bin(data):
+    """Write data back to JSONBin."""
+    try:
+        httpx.put(JSONBIN_URL, json=data, timeout=10)
+    except Exception:
+        pass
 
 @asynccontextmanager
 async def lifespan(app):
-    init_db()
     yield
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-
-# Admin password for viewing guest list
-ADMIN_PASSWORD = "gursanjh2026"
 
 class RSVPCreate(BaseModel):
     guest_name: str
@@ -50,51 +44,68 @@ class RSVPCreate(BaseModel):
 
 @app.post("/api/rsvp", status_code=201)
 def create_rsvp(rsvp: RSVPCreate):
-    db = get_db()
-    cur = db.execute(
-        "INSERT INTO rsvps (guest_name, num_adults, num_kids, message, attending) VALUES (?, ?, ?, ?, ?)",
-        [rsvp.guest_name, rsvp.num_adults, rsvp.num_kids, rsvp.message, rsvp.attending]
-    )
-    db.commit()
-    row_id = cur.lastrowid
-    db.close()
-    return {"id": row_id, "status": "success"}
+    data = read_bin()
+    rsvps = data.get("rsvps", [])
+
+    # Generate next ID
+    max_id = max((r.get("id", 0) for r in rsvps), default=0)
+    new_id = max_id + 1
+
+    new_rsvp = {
+        "id": new_id,
+        "guest_name": rsvp.guest_name,
+        "num_adults": rsvp.num_adults,
+        "num_kids": rsvp.num_kids,
+        "message": rsvp.message,
+        "attending": rsvp.attending,
+        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+    rsvps.append(new_rsvp)
+    data["rsvps"] = rsvps
+    write_bin(data)
+
+    return {"id": new_id, "status": "success"}
 
 @app.get("/api/rsvps")
 def list_rsvps(password: str = Query(...)):
     if password != ADMIN_PASSWORD:
         return {"error": "unauthorized", "rsvps": []}
-    db = get_db()
-    rows = db.execute("SELECT id, guest_name, num_adults, num_kids, message, attending, created_at FROM rsvps ORDER BY created_at DESC").fetchall()
-    db.close()
+
+    data = read_bin()
+    rsvps = data.get("rsvps", [])
+
+    yes_rsvps = [r for r in rsvps if r.get("attending") == "yes"]
+
     return {
-        "rsvps": [dict(r) for r in rows],
-        "total_adults": sum(r["num_adults"] for r in rows if r["attending"] == "yes"),
-        "total_kids": sum(r["num_kids"] for r in rows if r["attending"] == "yes"),
-        "total_guests": sum(r["num_adults"] + r["num_kids"] for r in rows if r["attending"] == "yes"),
-        "total_responses": len(rows)
+        "rsvps": sorted(rsvps, key=lambda r: r.get("created_at", ""), reverse=True),
+        "total_adults": sum(r.get("num_adults", 0) for r in yes_rsvps),
+        "total_kids": sum(r.get("num_kids", 0) for r in yes_rsvps),
+        "total_guests": sum(r.get("num_adults", 0) + r.get("num_kids", 0) for r in yes_rsvps),
+        "total_responses": len(rsvps),
     }
 
 @app.delete("/api/rsvp/{rsvp_id}")
 def delete_rsvp(rsvp_id: int, password: str = Query(...)):
     if password != ADMIN_PASSWORD:
         return {"error": "unauthorized"}
-    db = get_db()
-    db.execute("DELETE FROM rsvps WHERE id = ?", [rsvp_id])
-    db.commit()
-    db.close()
+
+    data = read_bin()
+    rsvps = data.get("rsvps", [])
+    data["rsvps"] = [r for r in rsvps if r.get("id") != rsvp_id]
+    write_bin(data)
+
     return {"deleted": rsvp_id}
 
 @app.get("/api/stats")
 def public_stats():
-    """Public endpoint - only returns counts, no names."""
-    db = get_db()
-    rows = db.execute("SELECT num_adults, num_kids, attending FROM rsvps").fetchall()
-    db.close()
-    yes_rows = [r for r in rows if r["attending"] == "yes"]
+    """Public endpoint — only returns counts, no names."""
+    data = read_bin()
+    rsvps = data.get("rsvps", [])
+    yes_rsvps = [r for r in rsvps if r.get("attending") == "yes"]
     return {
-        "total_guests": sum(r["num_adults"] + r["num_kids"] for r in yes_rows),
-        "total_families": len(yes_rows)
+        "total_guests": sum(r.get("num_adults", 0) + r.get("num_kids", 0) for r in yes_rsvps),
+        "total_families": len(yes_rsvps),
     }
 
 if __name__ == "__main__":
