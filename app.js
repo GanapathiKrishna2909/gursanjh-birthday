@@ -1,5 +1,6 @@
 /* ==============================================
    Gursanjh's 1st Birthday RSVP — App Logic
+   Backend proxied through deployment, data stored in cloud DB
    ============================================== */
 
 const API = "__PORT_8000__".startsWith("__") ? "http://localhost:8000" : "__PORT_8000__";
@@ -19,9 +20,7 @@ musicBtn.addEventListener('click', () => {
     bgMusic.play().then(() => {
       musicBtn.classList.remove('muted');
       musicPlaying = true;
-    }).catch(() => {
-      // autoplay blocked
-    });
+    }).catch(() => {});
   }
 });
 
@@ -182,7 +181,7 @@ const adminSection = document.getElementById('admin-section');
 const adminPanel = document.getElementById('adminPanel');
 const adminLogin = document.getElementById('adminLogin');
 const adminDashboard = document.getElementById('adminDashboard');
-const adminPassword = document.getElementById('adminPassword');
+const adminPasswordInput = document.getElementById('adminPassword');
 const adminLoginBtn = document.getElementById('adminLoginBtn');
 const adminError = document.getElementById('adminError');
 const refreshBtn = document.getElementById('refreshBtn');
@@ -202,12 +201,12 @@ checkAdminHash();
 window.addEventListener('hashchange', checkAdminHash);
 
 adminLoginBtn.addEventListener('click', () => loginAdmin());
-adminPassword.addEventListener('keypress', (e) => {
+adminPasswordInput.addEventListener('keypress', (e) => {
   if (e.key === 'Enter') loginAdmin();
 });
 
 async function loginAdmin() {
-  const pw = adminPassword.value.trim();
+  const pw = adminPasswordInput.value.trim();
   if (!pw) return;
 
   try {
@@ -303,7 +302,7 @@ const observer = new IntersectionObserver((entries) => {
   });
 }, observerOptions);
 
-document.querySelectorAll('.rsvp-section, .admin-section').forEach(el => {
+document.querySelectorAll('.rsvp-section').forEach(el => {
   el.style.opacity = '0';
   el.style.transform = 'translateY(30px)';
   el.style.transition = 'opacity 0.6s ease, transform 0.6s ease';

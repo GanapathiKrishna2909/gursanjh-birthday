@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """RSVP API server for Gursanjh's 1st Birthday.
-Uses JSONBin (free cloud JSON storage) for permanent data persistence.
+Uses JSONBin cloud storage for permanent data persistence.
+The server acts as a proxy to avoid browser CORS issues.
 """
 import httpx
 import time
@@ -47,7 +48,6 @@ def create_rsvp(rsvp: RSVPCreate):
     data = read_bin()
     rsvps = data.get("rsvps", [])
 
-    # Generate next ID
     max_id = max((r.get("id", 0) for r in rsvps), default=0)
     new_id = max_id + 1
 
@@ -74,7 +74,6 @@ def list_rsvps(password: str = Query(...)):
 
     data = read_bin()
     rsvps = data.get("rsvps", [])
-
     yes_rsvps = [r for r in rsvps if r.get("attending") == "yes"]
 
     return {
@@ -99,7 +98,6 @@ def delete_rsvp(rsvp_id: int, password: str = Query(...)):
 
 @app.get("/api/stats")
 def public_stats():
-    """Public endpoint — only returns counts, no names."""
     data = read_bin()
     rsvps = data.get("rsvps", [])
     yes_rsvps = [r for r in rsvps if r.get("attending") == "yes"]
