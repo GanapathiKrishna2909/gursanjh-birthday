@@ -177,8 +177,8 @@ document.getElementById('anotherRsvp').addEventListener('click', () => {
   document.querySelector('.radio-card:first-child').classList.add('active');
 });
 
-// ---- Admin ----
-const adminToggle = document.getElementById('adminToggle');
+// ---- Admin (only accessible via #admin in URL) ----
+const adminSection = document.getElementById('admin-section');
 const adminPanel = document.getElementById('adminPanel');
 const adminLogin = document.getElementById('adminLogin');
 const adminDashboard = document.getElementById('adminDashboard');
@@ -189,9 +189,17 @@ const refreshBtn = document.getElementById('refreshBtn');
 
 let savedPassword = '';
 
-adminToggle.addEventListener('click', () => {
-  adminPanel.classList.toggle('show');
-});
+// Show admin section only if URL has #admin
+function checkAdminHash() {
+  if (window.location.hash === '#admin') {
+    adminSection.style.display = 'block';
+    adminPanel.classList.add('show');
+  } else {
+    adminSection.style.display = 'none';
+  }
+}
+checkAdminHash();
+window.addEventListener('hashchange', checkAdminHash);
 
 adminLoginBtn.addEventListener('click', () => loginAdmin());
 adminPassword.addEventListener('keypress', (e) => {
