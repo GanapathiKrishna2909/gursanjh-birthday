@@ -3,7 +3,7 @@
    Backend proxied through deployment, data stored in cloud DB
    ============================================== */
 
-const API = "__PORT_8000__".startsWith("__") ? "http://localhost:8000" : "__PORT_8000__";
+const API = "https://web-production-c8fb9.up.railway.app";
 
 // ---- Music ----
 const musicBtn = document.getElementById('musicBtn');
